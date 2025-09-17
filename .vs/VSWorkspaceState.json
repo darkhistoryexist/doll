@@ -1,0 +1,13 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\backend",
+    "\\backend\\bootstrap",
+    "\\backend\\docker",
+    "\\backend\\docker\\nginx",
+    "\\frontend",
+    "\\frontend\\src"
+  ],
+  "SelectedNode": "\\backend\\bootstrap\\cache",
+  "PreviewInSolutionExplorer": false
+}

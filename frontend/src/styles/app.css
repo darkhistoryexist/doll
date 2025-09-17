@@ -1,0 +1,505 @@
+/* Professional trading app UI � refreshed styles
+   - Improved header, summary pills, panel spacing, trade/positions visuals
+   - Keeps dark IQ-option-like theme, responsive layout
+*/
+
+:root{
+  --bg: linear-gradient(135deg, #0e2a47 0%, #183b63 40%, #2a5a99 70%, #4b2b8b 100%);
+  --ui-grad: linear-gradient(145deg, rgba(0,212,255,0.18) 0%, rgba(0,102,255,0.14) 60%, rgba(128,0,255,0.22) 100%);
+  --ui-soft: linear-gradient(145deg, rgba(0,212,255,0.12) 0%, rgba(0,102,255,0.10) 70%, rgba(128,0,255,0.16) 100%);
+  --panel: var(--ui-grad);
+  --accent: #00d4ff;
+  --accent-grad: linear-gradient(135deg, #00d4ff 0%, #3aa5ff 50%, #7b2cff 100%);
+  --muted: #b8c5d1;
+  --muted-2: rgba(184,197,209,0.15);
+  --cta-grad: linear-gradient(135deg, #00d4ff 0%, #3aa5ff 50%, #7b2cff 100%);
+  --positive: #00ff88;
+  --positive-grad: linear-gradient(135deg, #00ff88 0%, #00cc66 50%, #00aa44 100%);
+  --negative: #ff4757;
+  --negative-grad: linear-gradient(135deg, #ff4757 0%, #ff3742 50%, #ff2f3a 100%);
+  --glass: rgba(255,255,255,0.08);
+  --glass-2: rgba(255,255,255,0.04);
+  --card-shadow: 0 12px 40px rgba(0,0,0,0.4), 0 4px 12px rgba(0,212,255,0.1);
+  --gold: #ffd700;
+  --gold-grad: linear-gradient(135deg, #ffd700 0%, #ffb347 50%, #ff8c00 100%);
+}
+
+* { box-sizing: border-box; }
+html,body,#root { 
+  height: 100%; 
+  margin: 0; 
+  font-family: Inter, system-ui, "Segoe UI", Roboto, Arial; 
+  background: var(--bg); 
+  background-attachment: fixed;
+  color: #e6edf3; 
+}
+
+/* App layout */
+.app { min-height: 100vh; display: flex; flex-direction: column; gap: 12px; }
+.app-header {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding: 14px 20px;
+  background: var(--ui-soft);
+  border-bottom: 2px solid rgba(0,212,255,0.3);
+  box-shadow: 0 8px 32px rgba(0,212,255,0.2), 0 4px 16px rgba(0,0,0,0.3);
+  backdrop-filter: blur(10px);
+}
+.header-left { display:flex; gap:12px; align-items:center; }
+.logo { width:44px; height:44px; object-fit:cover; border-radius:8px; box-shadow: 0 4px 18px rgba(0,0,0,0.6); }
+.app-title { margin:0; font-size:1.05rem; color:var(--accent); letter-spacing: 0.2px; }
+.subtitle { font-size:0.82rem; color:var(--muted); margin-top:2px; }
+
+/* Header right summary */
+.header-summary { display:flex; align-items:center; gap:12px; }
+.account-summary { 
+  display:flex; 
+  gap:12px; 
+  align-items:center; 
+  background: var(--ui-soft); 
+  padding: 8px 10px; 
+  border-radius: 10px; 
+  border: 1px solid rgba(0,212,255,0.2); 
+  box-shadow: 0 4px 16px rgba(0,212,255,0.1);
+}
+.summary-item { display:flex; flex-direction:column; text-align:center; min-width:88px; }
+.summary-label { font-size:11px; color:var(--muted); }
+.summary-value { font-weight:700; font-size:14px; color:#fff; }
+
+/* Main content layout */
+.app-main { display:flex; gap:18px; padding: 18px; align-items:flex-start; }
+.panel {
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid rgba(0,212,255,0.2);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(10px);
+}
+
+/* Glassmorphism helpers for login */
+.glass-bg {
+  position: relative;
+  background: radial-gradient(1200px 800px at 15% 10%, rgba(0,212,255,0.12), transparent 60%),
+              radial-gradient(1000px 700px at 85% 90%, rgba(0,255,136,0.15), transparent 55%),
+              radial-gradient(800px 600px at 50% 50%, rgba(255,215,0,0.08), transparent 70%),
+              var(--bg);
+  overflow: hidden;
+}
+.glass-card {
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.2);
+  backdrop-filter: blur(10px) saturate(1.05);
+  -webkit-backdrop-filter: blur(10px) saturate(1.05);
+  box-shadow: 0 8px 32px rgba(0,212,255,0.1);
+}
+.input-wrap { position: relative; }
+.alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.alert.error { color: #ffb4b4; background: rgba(255,80,80,0.06); border-color: rgba(255,80,80,0.18); }
+.chart-panel { flex: 1 1 0; min-width: 0; display:flex; flex-direction:column; }
+.side-panel { width: 380px; display:flex; flex-direction:column; }
+
+/* Panel header and body */
+.panel-header { display:flex; justify-content:space-between; align-items:center; padding: 14px; border-bottom: 1px solid var(--muted-2); }
+.panel-title { margin: 0; font-size: 1rem; color: #eafcff; }
+.panel-body { padding: 14px; }
+
+/* Chart container tweaks */
+.candlestick-container { width: 100%; height: 100%; display:flex; flex-direction:column; }
+
+/* Buttons & inputs */
+.btn {
+  background: var(--cta-grad);
+  color: #ffffff;
+  border: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .08s ease, box-shadow .08s ease;
+  box-shadow: 0 4px 16px rgba(0,212,255,0.3);
+}
+.btn:hover { 
+  transform: translateY(-2px); 
+  box-shadow: 0 8px 24px rgba(0,212,255,0.4), 0 4px 12px rgba(0,102,255,0.2); 
+}
+.btn:active { transform: translateY(0); }
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.btn.small { padding: 6px 10px; font-size: 0.88rem; border-radius: 6px; }
+.btn.ghost { 
+  background: var(--ui-soft); 
+  border: 1px solid rgba(0,212,255,0.2); 
+  color: var(--muted); 
+  box-shadow: 0 2px 8px rgba(0,212,255,0.1);
+}
+.btn.danger { 
+  background: var(--negative-grad); 
+  color: #ffffff; 
+  box-shadow: 0 4px 16px rgba(255,71,87,0.3);
+}
+.btn.danger:hover {
+  box-shadow: 0 8px 24px rgba(255,71,87,0.4), 0 4px 12px rgba(255,55,71,0.2);
+}
+
+/* glassy emphasis for important toggles */
+.btn.glass {
+  background: var(--ui-soft);
+  color: #e6edf3;
+  border: 1px solid rgba(0,212,255,0.3);
+  backdrop-filter: blur(8px) saturate(1.05);
+  -webkit-backdrop-filter: blur(8px) saturate(1.05);
+  box-shadow: 0 4px 16px rgba(0,212,255,0.2);
+}
+.btn.glass:hover { box-shadow: 0 14px 38px rgba(0,0,0,0.65); }
+.input {
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.2);
+  color: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  outline: none;
+  box-shadow: 0 2px 8px rgba(0,212,255,0.1);
+}
+.input:focus { 
+  border-color: var(--accent); 
+  box-shadow: 0 8px 30px rgba(0,212,255,0.2), 0 4px 16px rgba(0,102,255,0.1); 
+  background: var(--ui-soft);
+}
+
+/* Trade panel specific */
+.side-panel .panel-body { display:flex; flex-direction:column; gap:12px; }
+.quick-trade { display:flex; flex-direction:column; gap:10px; }
+.percent-buttons { display:flex; gap:8px; }
+
+/* Positions & history */
+.positions-panel { max-height: 420px; overflow:auto; border: 1px solid rgba(255,255,255,0.03); }
+.position-row { transition: transform 0.12s ease, box-shadow 0.12s ease; padding:10px; border-radius:8px; background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005)); }
+.position-row:hover { transform: translateY(-6px); box-shadow: 0 14px 40px rgba(0,0,0,0.6); }
+
+/* History table */
+.history-panel { margin: 12px 18px; }
+.history-table-wrap { overflow:auto; max-height: 380px; }
+.history-table { width:100%; border-collapse: collapse; }
+.history-table th, .history-table td { text-align:left; padding: 10px 12px; border-bottom: 1px dashed rgba(255,255,255,0.03); font-size: 0.95rem; }
+
+/* Trade type colors */
+.trade-type.BUY { 
+  color: var(--positive); 
+  font-weight:700; 
+  text-shadow: 0 0 8px rgba(0,255,136,0.3);
+}
+.trade-type.SELL { 
+  color: var(--negative); 
+  font-weight:700; 
+  text-shadow: 0 0 8px rgba(255,71,87,0.3);
+}
+
+/* Small helpers */
+.small-muted { color: var(--muted); font-size: 0.85rem; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", monospace; font-size: 0.92rem; }
+.no-trades { color: var(--muted); padding: 18px; text-align:center; }
+
+/* Top toolbar and asset select */
+.asset-select { 
+  padding: 6px 10px; 
+  border-radius: 8px; 
+  background: var(--ui-soft); 
+  color: #e6edf3; 
+  border: 1px solid rgba(0,212,255,0.2);
+  box-shadow: 0 2px 8px rgba(0,212,255,0.1);
+}
+
+/* Modal styles for ConfirmModal (appended) */
+.confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2,6,23,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 20px;
+}
+.confirm-modal {
+  width: 100%;
+  max-width: 520px;
+  background: linear-gradient(145deg, rgba(0,212,255,0.12) 0%, rgba(255,255,255,0.06) 50%, rgba(0,102,255,0.08) 100%);
+  border-radius: 12px;
+  padding: 18px;
+  border: 1px solid rgba(0,212,255,0.3);
+  box-shadow: 0 20px 60px rgba(0,212,255,0.2), 0 8px 24px rgba(0,0,0,0.4);
+  color: #e6edf3;
+  backdrop-filter: blur(10px);
+}
+
+/* Portfolio panel styling */
+.portfolio-panel { padding: 12px; }
+.portfolio-panel .mono { font-size: 0.95rem; }
+
+/* --- Additions for left mirror navigation panel and animations --- */
+
+/* Updates for overlay left-panel (prevents layout shifts) */
+
+/* left-panel: fixed overlay width (open width) and translate to hide/show */
+.left-panel {
+  position: fixed;
+  left: 18px;
+  top: 18px;
+  bottom: 18px;
+  width: 360px; /* fixed open width */
+  border-radius: 14px;
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.3);
+  box-shadow: 0 20px 50px rgba(0,212,255,0.2), 0 8px 24px rgba(0,0,0,0.4);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(.2,.9,.2,1), opacity 300ms;
+  z-index: 40;
+  backdrop-filter: blur(8px) saturate(1.08);
+}
+
+/* closed: translate so only a thin rail remains visible */
+.left-panel.closed {
+  transform: translateX(-288px); /* 360 - 72 = 288 */
+  opacity: 0.98;
+}
+
+/* header/body as before */
+.left-panel-inner { display: flex; flex-direction: column; height: 100%; }
+.left-panel-header { display:flex; justify-content:space-between; align-items:center; padding:12px; gap:12px; border-bottom: 1px solid rgba(255,255,255,0.02); }
+.left-logo { width:36px; height:36px; object-fit:cover; border-radius:8px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+.left-panel-body { overflow: auto; padding-bottom: 10px; display:flex; flex-direction:column; gap:8px; flex:1; }
+
+/* Left panel navigation */
+.left-panel-nav {
+  display: flex;
+  background: var(--ui-soft);
+  border-radius: 8px;
+  margin: 8px 12px 0 12px;
+  padding: 4px;
+  gap: 2px;
+  border: 1px solid rgba(0,212,255,0.2);
+}
+.left-nav-tab {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.left-nav-tab:hover {
+  background: rgba(255,255,255,0.04);
+  color: #e6edf3;
+}
+.left-nav-tab.active {
+  background: var(--accent-grad);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0,212,255,0.4);
+}
+.left-panel-content {
+  flex: 1;
+  overflow: auto;
+}
+
+/* left-handle is positioned fixed and independent; keep visual overlap consistent */
+.left-handle {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 72px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.3);
+  box-shadow: 0 8px 26px rgba(0,212,255,0.3), 0 4px 12px rgba(0,0,0,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  cursor: pointer;
+  transition: left 360ms cubic-bezier(.2,.9,.2,1), transform 180ms ease, background 180ms;
+  backdrop-filter: blur(6px);
+  color: #e6edf3;
+}
+.left-handle:hover { transform: translateY(-50%) scale(1.04); background: rgba(255,255,255,0.04); }
+.left-handle-inner { font-weight: 800; font-size: 14px; }
+
+/* when left-panel open, handle will be positioned to overlap the right edge of the panel via inline style in App.jsx */
+
+/* reduce painting during animation */
+.left-panel,
+.left-handle,
+.panel { box-shadow: 0 12px 36px rgba(0,0,0,0.45); }
+
+/* keep content layout static (no margin-left transitions) */
+.app-header, .app-main, .history-and-bots, .app-footer {
+  transition: none; /* avoid layout transition; panel overlays instead */
+}
+
+/* Bottom overlay panel (big rectangular) and handle � mirror of left-panel overlay behavior */
+
+/* bottom-panel: fixed overlay anchored to bottom */
+.bottom-panel {
+  position: fixed;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  height: 320px; /* open height */
+  border-radius: 12px;
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.3);
+  box-shadow: 0 28px 80px rgba(0,212,255,0.2), 0 12px 32px rgba(0,0,0,0.4);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform-origin: bottom center;
+  transition: transform 360ms cubic-bezier(.2,.9,.2,1), opacity 300ms;
+  z-index: 80;
+  backdrop-filter: blur(8px) saturate(1.05);
+  will-change: transform, opacity;
+}
+
+/* closed: translate down so only small rail/edge remains visible (closed height ~56) */
+.bottom-panel.closed {
+  transform: translateY(264px); /* 320 - 56 = 264 (move it almost fully out) */
+  opacity: 0.98;
+}
+
+/* internal layout */
+.bottom-panel-inner { display: flex; flex-direction: column; height: 100%; }
+.bottom-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.02);
+}
+.bottom-panel-body { overflow: auto; flex: 1; }
+
+/* toggle button */
+.bottom-panel-toggle {
+  background: rgba(255,255,255,0.03);
+  color: #e6edf3;
+  border: 1px solid rgba(255,255,255,0.04);
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 800;
+  transition: transform 220ms ease, background 220ms;
+}
+.bottom-panel-toggle:hover { transform: translateY(-2px); background: rgba(255,255,255,0.04); }
+
+/* small handle centered above bottom edge (always visible) */
+.bottom-handle {
+  position: fixed;
+  left: 50%;
+  transform: translate(-50%, 0);
+  bottom: 18px;
+  width: 64px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  border: 1px solid rgba(0,212,255,0.3);
+  box-shadow: 0 10px 30px rgba(0,212,255,0.3), 0 4px 12px rgba(0,0,0,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+  cursor: pointer;
+  transition: transform 220ms ease, bottom 360ms cubic-bezier(.2,.9,.2,1);
+  backdrop-filter: blur(6px);
+  color: #e6edf3;
+}
+.bottom-handle:hover { transform: translate(-50%, -4px) scale(1.02); background: rgba(255,255,255,0.04); }
+.bottom-handle-inner { font-weight: 800; font-size: 13px; }
+
+/* when bottom-panel open we raise the handle slightly so it sits on top of the panel */
+.bottom-panel.open + .bottom-handle,
+.bottom-handle.open { bottom: calc(18px + 300px); /* overlap so it visually attaches, animated via JS/CSS */ }
+
+/* reduce heavy painting during animation */
+.left-panel,
+.left-handle,
+.bottom-panel,
+.bottom-handle,
+.panel { box-shadow: 0 12px 36px rgba(0,0,0,0.45); }
+
+/* ensure overlay doesn't push layout */
+.app-header, .app-main, .history-and-bots, .app-footer {
+  transition: none;
+}
+
+/* Responsive: shrink bottom panel height on small screens */
+@media (max-width: 900px) {
+  .bottom-panel { left: 12px; right: 12px; height: 260px; }
+  .bottom-panel.closed { transform: translateY(204px); } /* 260 - 56 = 204 */
+  .bottom-handle { width: 56px; height: 32px; }
+}
+
+/* make sure positions panel internal scroll is contained */
+.bottom-panel .positions-panel { max-height: 100%; overflow: auto; padding: 0; }
+
+/* Positions panel navigation */
+.positions-nav {
+  display: flex;
+  background: var(--ui-soft);
+  border-radius: 8px;
+  padding: 4px;
+  gap: 2px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  border: 1px solid rgba(0,212,255,0.2);
+}
+.positions-nav-tab {
+  flex: 1;
+  min-width: 60px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.positions-nav-tab:hover {
+  background: rgba(255,255,255,0.04);
+  color: #e6edf3;
+}
+.positions-nav-tab.active {
+  background: var(--accent-grad);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0,212,255,0.4);
+}
+
+/* Responsive adjustments for positions nav */
+@media (max-width: 900px) {
+  .positions-nav {
+    gap: 1px;
+    padding: 3px;
+  }
+  .positions-nav-tab {
+    padding: 5px 6px;
+    font-size: 0.75rem;
+    min-width: 50px;
+  }
+}

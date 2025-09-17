@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Selina Synthetic Trading App</title>
+
+  <!-- Fonts + reset -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="/selina-logo.png" />
+
+  <style>
+    :root{ 
+      --bg: linear-gradient(135deg, #0e2a47 0%, #183b63 40%, #2a5a99 70%, #4b2b8b 100%);
+      --panel: linear-gradient(145deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 50%, rgba(0,0,0,0.1) 100%);
+      --accent: #00d4ff;
+      --muted: #b8c5d1;
+    }
+    html,body{ 
+      height:100%; 
+      margin:0; 
+      font-family:Inter,system-ui,Segoe UI,Roboto,Arial; 
+      background:var(--bg); 
+      background-attachment: fixed;
+      color:#e6edf3; 
+    }
+    /* basic header/footer so file preview isn't empty */
+    .page { min-height:100vh; display:flex; flex-direction:column; }
+    header{ 
+      background: linear-gradient(145deg, rgba(0,212,255,0.12) 0%, rgba(0,102,255,0.10) 70%, rgba(128,0,255,0.16) 100%);
+      padding:12px 20px; 
+      border-bottom:2px solid rgba(0,212,255,0.3); 
+      display:flex; 
+      align-items:center; 
+      gap:12px; 
+      backdrop-filter: blur(10px);
+    }
+    header h1{ font-size:1rem; color:var(--accent); margin:0; }
+    main{ flex:1; display:flex; align-items:center; justify-content:center; padding:24px; }
+    footer{ padding:12px 20px; text-align:center; font-size:0.85rem; color:var(--muted); border-top:1px solid rgba(255,255,255,0.03); }
+
+    /* overlay shown when page is opened via file:// (helpful) */
+    #file-protocol-overlay {
+      position:fixed; inset:0; display:none; z-index:9999;
+      background:linear-gradient(135deg, rgba(15,15,35,0.95) 0%, rgba(26,26,46,0.92) 25%, rgba(22,33,62,0.9) 50%, rgba(15,52,96,0.88) 75%, rgba(10,10,10,0.95) 100%);
+      color:#fff; align-items:center; justify-content:center; padding:24px;
+    }
+    #file-protocol-overlay .box {
+      max-width:760px; width:100%; 
+      background: linear-gradient(145deg, rgba(0,212,255,0.12) 0%, rgba(255,255,255,0.06) 50%, rgba(0,102,255,0.08) 100%);
+      border:1px solid rgba(0,212,255,0.3);
+      padding:20px; border-radius:12px; 
+      box-shadow:0 8px 40px rgba(0,212,255,0.2), 0 4px 16px rgba(0,0,0,0.4);
+      backdrop-filter: blur(10px);
+    }
+    #file-protocol-overlay h2 { margin:0 0 8px 0; color:var(--accent); }
+    #file-protocol-overlay p { margin:0 0 12px 0; color:#cfeffc; line-height:1.45; }
+    #file-protocol-overlay .cmd { background:#071014; padding:12px; border-radius:6px; font-family:monospace; color:#9feaf5; display:inline-block; margin-bottom:12px; }
+    #file-protocol-overlay .btn { 
+      background: linear-gradient(135deg, #00d4ff 0%, #0099cc 50%, #0066ff 100%); 
+      color:#ffffff; 
+      padding:8px 12px; 
+      border-radius:8px; 
+      font-weight:700; 
+      border:0; 
+      cursor:pointer; 
+      box-shadow: 0 4px 16px rgba(0,212,255,0.3);
+    }
+    #file-protocol-overlay .link { color:#9feaf5; text-decoration:underline; cursor:pointer; }
+
+    /* small helper if assets missing */
+    .notice { color:var(--muted); font-size:0.95rem; text-align:center; max-width:900px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <img src="/selina-logo.png" alt="Selina" style="width:40px;height:40px;object-fit:cover;border-radius:8px" onerror="this.style.display='none'">
+      <h1>Selina Synthetic Trading App</h1>
+    </header>
+
+    <!-- React mounts here -->
+    <main>
+      <div id="root" style="width:100%;max-width:1200px;"></div>
+    </main>
+
+    <footer>
+      <div class="notice">
+        If this page is blank, make sure you started the Vite dev server and opened <strong>http://localhost:5173</strong> — do NOT open this file directly using file://
+      </div>
+    </footer>
+  </div>
+
+  <!-- Friendly overlay shown when user opens file:// directly -->
+  <div id="file-protocol-overlay" role="dialog" aria-modal="true">
+    <div class="box">
+      <h2>You're opening the page directly (file://)</h2>
+      <p>
+        React + Vite must be served over <strong>http://</strong>. Opening the HTML file directly in your browser causes the CORS / script blocking errors you saw:
+      </p>
+
+      <div class="cmd">Access to script at 'file:///C:/src/main.jsx' ... blocked by CORS</div>
+
+      <p>
+        Fix it by running the dev server and opening the app over HTTP. In your terminal run:
+      </p>
+
+      <div class="cmd">cd frontend<br>npm install<br>npm run dev</div>
+
+      <p>
+        After the server starts, open: <strong>http://localhost:5173</strong>
+      </p>
+
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="window.location.href='http://localhost:5173'">Open http://localhost:5173</button>
+        <button class="btn" style="background:#2b6f77" onclick="document.getElementById('file-protocol-overlay').style.display='none'">Continue anyway</button>
+      </div>
+
+      <p style="margin-top:12px;color:#cfeaf5">
+        If your dev server runs on a different port, open that URL instead. If the logo doesn't appear, place <code>selina-logo.png</code> inside <code>frontend/public/</code>.
+      </p>
+    </div>
+  </div>
+
+  <!-- Vite entrypoint (React) -->
+  <script type="module">
+    // if file protocol, show overlay and stop attempting to import scripts (prevents cryptic CORS errors)
+    if (location.protocol === 'file:') {
+      const overlay = document.getElementById('file-protocol-overlay');
+      if (overlay) overlay.style.display = 'flex';
+      // DO NOT import the module when using file:// — exit early
+    } else {
+      // correct usage: import the React entry (Vite will serve /src/main.jsx)
+      import('/src/main.jsx').catch(err => {
+        // friendly fallback if import fails (network/server issue)
+        console.error('Failed to import /src/main.jsx:', err);
+        const overlay = document.getElementById('file-protocol-overlay');
+        if (overlay) {
+          overlay.style.display = 'flex';
+          overlay.querySelector('h2').textContent = 'Dev server not reachable';
+          overlay.querySelector('.cmd').textContent = 'Failed to load /src/main.jsx — is the dev server running?';
+        }
+      });
+    }
+  </script>
+</body>
+</html>
