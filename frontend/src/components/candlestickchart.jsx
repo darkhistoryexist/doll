@@ -37,6 +37,7 @@ export default function CandlestickChart({ asset = "sBTC", trades = [] }) {
   const latestDataRef = useRef([]); // mutable copy of candles
   const wsRef = useRef(null);
   const lastUpdateRef = useRef(0); // throttling timestamp
+  const pausedRef = useRef(typeof document !== 'undefined' ? document.hidden : false);
 
   const symbol = mapAssetToSymbol(asset);
 
@@ -192,6 +193,13 @@ export default function CandlestickChart({ asset = "sBTC", trades = [] }) {
     };
   }, [symbol, interval, fetchKlines, updateChartSeries]);
 
+  // Pause/resume on tab visibility change to save resources
+  useEffect(() => {
+    const onVis = () => { pausedRef.current = document.hidden; };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
   // WebSocket / per-tick updates for 1m interval with FPS throttle (~25 FPS)
   useEffect(() => {
     if (wsRef.current) {
@@ -201,7 +209,7 @@ export default function CandlestickChart({ asset = "sBTC", trades = [] }) {
       wsRef.current = null;
     }
 
-    if (!symbol || interval !== 1) {
+    if (!symbol || interval !== 1 || pausedRef.current) {
       return;
     }
 
@@ -213,6 +221,7 @@ export default function CandlestickChart({ asset = "sBTC", trades = [] }) {
     let rafId = null;
 
     ws.onmessage = (evt) => {
+      if (pausedRef.current) return;
       try {
         const msg = JSON.parse(evt.data);
         const price = Number(parseFloat(msg.p || msg.price).toFixed(6));

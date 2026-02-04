@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 /**
  * BotsPanel - simple, professional-looking UI for managing bots
@@ -17,6 +17,32 @@ import React, { useState } from "react";
 export default function BotsPanel({ asset, bots = [], onAddBot, onUpdateBot, onRemoveBot }) {
   const [interval, setIntervalValue] = useState('3s');
   const [rsa, setRsa] = useState(null);
+  const [defaultLotSize, setDefaultLotSize] = useState(0.001);
+
+  // Update lot size for all bots when default lot size changes
+  const updateLotSize = (newLotSize) => {
+    console.log('Updating lot size to:', newLotSize);
+    setDefaultLotSize(newLotSize);
+    // Update all bots with the new lot size
+    bots.forEach(bot => {
+      if (bot.enabled) {
+        console.log('Updating bot', bot.name, 'lot size to:', newLotSize);
+        onUpdateBot(bot.id, { 
+          params: { ...bot.params, amount: newLotSize } 
+        });
+      }
+    });
+  };
+
+  // Initialize default lot size from existing bot params
+  useEffect(() => {
+    if (bots.length > 0) {
+      const enabledBot = bots.find(bot => bot.enabled);
+      if (enabledBot && enabledBot.params?.amount) {
+        setDefaultLotSize(enabledBot.params.amount);
+      }
+    }
+  }, [bots]);
 
   const presets = [
     {
@@ -74,13 +100,24 @@ export default function BotsPanel({ asset, bots = [], onAddBot, onUpdateBot, onR
 
       <div style={{ marginTop: 10 }}>
         <div className="glass-card" style={{ padding: 8, marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="small-muted">Interval</span>
             <select className="input" value={interval} onChange={(e) => { const iv = e.target.value; setIntervalValue(iv); setRsa(computeRsa(iv)); }}>
               <option value="3s">3s</option>
               <option value="5s">5s</option>
               <option value="10s">10s</option>
             </select>
+            <span className="small-muted">Lot Size</span>
+            <input 
+              type="number" 
+              className="input" 
+              value={defaultLotSize} 
+              onChange={(e) => updateLotSize(parseFloat(e.target.value) || 0.001)}
+              step="0.001"
+              min="0.001"
+              max="10"
+              style={{ width: 80 }}
+            />
             <span className="small-muted">Asset</span>
             <span className="mono">{asset}</span>
           </div>
@@ -102,13 +139,23 @@ export default function BotsPanel({ asset, bots = [], onAddBot, onUpdateBot, onR
                   <div style={{ width: 10, height: 10, borderRadius: 3, background: b.enabled ? "var(--accent)" : "#555" }} />
                   <div>
                     <div style={{ fontWeight: 700 }}>{b.name}</div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>amount: {b.params?.amount ?? "—"} · iv: {b.interval || '—'} · rules: TP 20% · SL 40% · 4x open</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>amount: {b.params?.amount ?? defaultLotSize} · iv: {b.interval || '—'} · rules: TP 20% · SL 40% · 4x open</div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button className="btn small" style={{ background: 'var(--positive)' }} onClick={() => onUpdateBot(b.id, { enabled: true, interval })}>Activate</button>
-                  <button className="btn small" style={{ background: 'var(--negative)' }} onClick={() => onUpdateBot(b.id, { enabled: false })}>Deactivate</button>
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <div
+                    className={`bot-toggle ${b.enabled ? 'on' : 'off'}`}
+                    role="switch"
+                    aria-checked={b.enabled}
+                    title={b.enabled ? 'Click to deactivate' : 'Click to activate'}
+                    onClick={() => onUpdateBot(b.id, { enabled: !b.enabled, interval, params: { ...b.params, amount: defaultLotSize } })}
+                  >
+                    <div className="knob" />
+                  </div>
+                  <span className={`status-badge ${b.enabled ? 'active' : 'inactive'}`}>
+                    {b.enabled ? 'Active' : 'Inactive'}
+                  </span>
                 </div>
               </div>
             ))}

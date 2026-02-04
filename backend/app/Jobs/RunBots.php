@@ -205,17 +205,66 @@ class RunBots implements ShouldQueue
         return $isLong ? 1 : -1;
     }
 
+    private function sentriSignal(array $prices): int
+    {
+        // Simplified SENTRI signal for trading integration
+        // Returns -1 (sell), 0 (hold), 1 (buy) based on spoofing detection
+        
+        if (count($prices) < 20) return 0;
+        
+        // Simple spoofing detection based on price volatility and patterns
+        $recentPrices = array_slice($prices, -20);
+        $volatility = $this->calculateVolatility($recentPrices);
+        $priceChange = $recentPrices[count($recentPrices) - 1] - $recentPrices[count($recentPrices) - 2];
+        
+        $avgChange = 0;
+        $recent10 = array_slice($recentPrices, -10);
+        for ($i = 1; $i < count($recent10); $i++) {
+            $avgChange += $recent10[$i] - $recent10[$i - 1];
+        }
+        $avgChange /= 9;
+        
+        // Detect potential spoofing: sudden large price movements with high volatility
+        $spoofingThreshold = $volatility * 2;
+        $isPotentialSpoof = abs($priceChange) > $spoofingThreshold && 
+                           abs($priceChange) > abs($avgChange) * 3;
+        
+        if ($isPotentialSpoof) {
+            // If spoofing detected, return opposite signal to protect against manipulation
+            return $priceChange > 0 ? -1 : 1; // Counter-trend signal when spoofing detected
+        }
+        
+        return 0; // No spoofing detected, neutral signal
+    }
+
+    private function calculateVolatility(array $prices): float
+    {
+        if (count($prices) < 2) return 0;
+        $changes = [];
+        for ($i = 1; $i < count($prices); $i++) {
+            $changes[] = ($prices[$i] - $prices[$i-1]) / $prices[$i-1];
+        }
+        $mean = array_sum($changes) / count($changes);
+        $variance = 0;
+        foreach ($changes as $change) {
+            $variance += pow($change - $mean, 2);
+        }
+        $variance /= count($changes);
+        return sqrt($variance);
+    }
+
     private function hybridSignal(array $prices): int
     {
         $s1 = $this->emaCrossoverSignal($prices, 9, 20, 0.002);
         $s2 = $this->rsiSignal($prices, 14, 30, 70);
         $s3 = $this->fractalBreakoutSignal($prices, 5);
         $s4 = $this->parabolicSarSignal($prices, 0.02, 0.2);
-        $votes = [$s1, $s2, $s3, $s4];
+        $s5 = $this->sentriSignal($prices);
+        $votes = [$s1, $s2, $s3, $s4, $s5];
         $sum = 0;
         foreach ($votes as $v) { $sum += ($v > 0 ? 1 : ($v < 0 ? -1 : 0)); }
-        if ($sum > 1) return 1;
-        if ($sum < -1) return -1;
+        if ($sum > 2) return 1; // at least 3 buys (increased threshold for 5 signals)
+        if ($sum < -2) return -1; // at least 3 sells (increased threshold for 5 signals)
         return 0;
     }
 }

@@ -102,6 +102,47 @@ let runStrategy = null;
       }
       return isLong ? 1 : -1;
     }
+    
+    // Simplified SENTRI signal for trading integration
+    function sentriSignal(prices, config = {}) {
+      // Simplified version that works with price arrays for trading signals
+      // Returns -1 (sell), 0 (hold), 1 (buy) based on spoofing detection
+      
+      if (!prices || prices.length < 20) return 0;
+      
+      // Simple spoofing detection based on price volatility and patterns
+      const recentPrices = prices.slice(-20);
+      const volatility = calculateVolatility(recentPrices);
+      const priceChange = recentPrices[recentPrices.length - 1] - recentPrices[recentPrices.length - 2];
+      const avgChange = recentPrices.slice(-10).reduce((sum, price, i) => {
+        if (i === 0) return 0;
+        return sum + (price - recentPrices[i - 1]);
+      }, 0) / 9;
+      
+      // Detect potential spoofing: sudden large price movements with high volatility
+      const spoofingThreshold = volatility * 2;
+      const isPotentialSpoof = Math.abs(priceChange) > spoofingThreshold && 
+                              Math.abs(priceChange) > Math.abs(avgChange) * 3;
+      
+      if (isPotentialSpoof) {
+        // If spoofing detected, return opposite signal to protect against manipulation
+        return priceChange > 0 ? -1 : 1; // Counter-trend signal when spoofing detected
+      }
+      
+      return 0; // No spoofing detected, neutral signal
+    }
+
+    function calculateVolatility(prices) {
+      if (prices.length < 2) return 0;
+      const changes = [];
+      for (let i = 1; i < prices.length; i++) {
+        changes.push((prices[i] - prices[i-1]) / prices[i-1]);
+      }
+      const mean = changes.reduce((sum, change) => sum + change, 0) / changes.length;
+      const variance = changes.reduce((sum, change) => sum + Math.pow(change - mean, 2), 0) / changes.length;
+      return Math.sqrt(variance);
+    }
+    
     function zscoreMeanReversionSignal(prices, params) {
       const lookback = (params&&params.lookback)||50;
       const zscore = (params&&params.zscore)||1.5;
@@ -148,10 +189,11 @@ let runStrategy = null;
           const s2 = rsiSignal(prices, { period: 14, oversold: 30, overbought: 70 });
           const s3 = fractalBreakoutSignal(prices, { window: 5 });
           const s4 = parabolicSarSignal(prices, { step: 0.02, max: 0.2 });
-          const votes = [s1, s2, s3, s4];
+          const s5 = sentriSignal(prices, (bot.params&&bot.params.sentri)||{});
+          const votes = [s1, s2, s3, s4, s5];
           const sum = votes.reduce((a, b) => a + (b > 0 ? 1 : b < 0 ? -1 : 0), 0);
-          if (sum > 1) return 1;
-          if (sum < -1) return -1;
+          if (sum > 2) return 1; // at least 3 buys (increased threshold for 5 signals)
+          if (sum < -2) return -1; // at least 3 sells (increased threshold for 5 signals)
           // Tiebreaker: recent momentum direction
           if (prices && prices.length >= 2) {
             const d = prices[prices.length - 1] - prices[prices.length - 2];

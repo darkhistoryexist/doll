@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from "react";
 import WalletConnect from "./components/walletConnect.jsx";
 const CandlestickChart = lazy(() => import("./components/candlestickchart.jsx"));
+const TradingViewChart = lazy(() => import("./components/tradingViewChart.jsx"));
+const SimpleChart = lazy(() => import("./components/simpleChart.jsx"));
 import TradePanel from "./components/tradePanel.jsx";
 import BotsPanel from "./components/bots.jsx";
 import PortfolioPanel from "./components/portfolio.jsx";
-import PositionsPanel from "./components/positions.jsx";
-import HistoryPanel from "./components/history.jsx";
+const PositionsPanel = lazy(() => import("./components/positions.jsx"));
+const HistoryPanel = lazy(() => import("./components/history.jsx"));
 import "./styles/app.css";
 import * as strategies from "./utils/strategies.js";
 import Login from "./components/login.jsx";
@@ -13,6 +15,7 @@ import { apiRequest, getAuthToken, setAuthToken } from "./services/api.js";
 const Admin = lazy(() => import("./components/admin.jsx"));
 
 export default function App() {
+  const isProd = import.meta?.env?.MODE === 'production';
   // --- app state ---
   const [account, setAccount] = useState(null);
   const [cashBalance, setCashBalance] = useState(null);
@@ -30,6 +33,7 @@ export default function App() {
   botsRef.current = bots;
 
   const [theme, setTheme] = useState("dark");
+  const [chartType, setChartType] = useState("tradingview"); // "apex" or "tradingview"
   const evalIntervalRef = useRef(null);
   const workerRef = useRef(null);
   const workerReqIdRef = useRef(0);
@@ -40,9 +44,9 @@ export default function App() {
   // left nav panel open/closed
   const [leftOpen, setLeftOpen] = useState(true);
   
-  // Debug panel state
+  // Debug panel state (dev only)
   useEffect(() => {
-    console.log('Left panel state:', leftOpen);
+    if (!isProd) console.log('Left panel state:', leftOpen);
   }, [leftOpen]);
 
   // bottom positions panel open/closed
@@ -91,21 +95,91 @@ export default function App() {
     }, 420);
   };
 
-  // --- helpers & persistence (unchanged) ---
+  // --- helpers & persistence ---
+  const loadTradesFromDatabase = async () => {
+    try {
+      const token = getAuthToken();
+      if (!token) return;
+      
+      const trades = await apiRequest('/trades?hours=168'); // Load last 7 days
+      if (Array.isArray(trades)) {
+        setTrades(trades.map(trade => ({
+          id: trade.id,
+          type: trade.side,
+          amount: trade.qty,
+          price: trade.entry_price,
+          asset: trade.asset,
+          time: new Date(trade.opened_at).toLocaleString(),
+          ts: new Date(trade.opened_at).getTime(),
+          leverage: 100, // Default leverage
+          dbId: trade.id,
+          closed: !!trade.closed_at,
+          exitPrice: trade.exit_price,
+          profitLoss: trade.profit_loss
+        })));
+      }
+    } catch (e) {
+      console.warn("Failed to load trades from database:", e);
+    }
+  };
+
+  const loadPositionsFromDatabase = async () => {
+    try {
+      const token = getAuthToken();
+      if (!token) return;
+      
+      const trades = await apiRequest('/trades?hours=168');
+      if (Array.isArray(trades)) {
+        const openTrades = trades.filter(trade => !trade.closed_at);
+        const positionsByAsset = {};
+        
+        openTrades.forEach(trade => {
+          if (!positionsByAsset[trade.asset]) {
+            positionsByAsset[trade.asset] = [];
+          }
+          
+          positionsByAsset[trade.asset].push({
+            id: trade.id,
+            side: trade.side === 'BUY' ? 'LONG' : 'SHORT',
+            amount: trade.qty,
+            entryPrice: trade.entry_price,
+            leverage: 100,
+            asset: trade.asset,
+            openedAt: new Date(trade.opened_at).toLocaleString(),
+            openedAtTs: new Date(trade.opened_at).getTime(),
+            dbId: trade.id
+          });
+        });
+        
+        setPositions(positionsByAsset);
+      }
+    } catch (e) {
+      console.warn("Failed to load positions from database:", e);
+    }
+  };
+
   useEffect(() => {
     try {
       const savedBots = localStorage.getItem("selina_bots");
       if (savedBots) setBots(JSON.parse(savedBots));
 
-      const savedTrades = localStorage.getItem("selina_trades");
-      if (savedTrades) setTrades(JSON.parse(savedTrades));
-
       const savedBalance = localStorage.getItem("selina_balance");
       if (savedBalance !== null) setCashBalance(Number(savedBalance));
       else setCashBalance((b) => (b == null ? 1000 : b));
 
-      const savedPositions = localStorage.getItem("selina_positions");
-      if (savedPositions) setPositions(JSON.parse(savedPositions));
+      // Load from database if user is authenticated, otherwise use localStorage
+      const token = getAuthToken();
+      if (token) {
+        loadTradesFromDatabase();
+        loadPositionsFromDatabase();
+      } else {
+        // Fallback to localStorage for demo mode
+        const savedTrades = localStorage.getItem("selina_trades");
+        if (savedTrades) setTrades(JSON.parse(savedTrades));
+
+        const savedPositions = localStorage.getItem("selina_positions");
+        if (savedPositions) setPositions(JSON.parse(savedPositions));
+      }
     } catch (e) {
       console.warn("Failed to load saved state:", e);
     }
@@ -115,7 +189,12 @@ export default function App() {
     // try to fetch current user if token exists
     const token = getAuthToken();
     if (!token) return;
-    apiRequest('/me').then(setUser).catch(() => setAuthToken(''));
+    apiRequest('/me').then((user) => {
+      setUser(user);
+      // Reload trades and positions from database when user logs in
+      loadTradesFromDatabase();
+      loadPositionsFromDatabase();
+    }).catch(() => setAuthToken(''));
   }, []);
 
   useEffect(() => {
@@ -146,7 +225,7 @@ export default function App() {
     botsRef.current = bots;
   }, [bots]);
 
-  // --- price polling (1s) ---
+  // --- price polling (adaptive) ---
   const fetchPrices = async () => {
     try {
       // We keep BTC/ETH real via Binance; other pairs use simulated defaults for now
@@ -187,7 +266,17 @@ export default function App() {
 
   useEffect(() => {
     fetchPrices();
-    const id = setInterval(fetchPrices, 1000);
+    const hasEnabledBots = botsRef.current?.some?.(b => b.enabled);
+    const calcInterval = () => {
+      if (document.hidden && !hasEnabledBots) return 8000;
+      return hasEnabledBots ? 1000 : 3000;
+    };
+    let id = setInterval(fetchPrices, calcInterval());
+    const onVis = () => {
+      clearInterval(id);
+      id = setInterval(fetchPrices, calcInterval());
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -207,8 +296,16 @@ export default function App() {
     }
 
     const enabled = botsRef.current.filter((b) => b.enabled);
-    console.log('Enabled bots:', enabled.length, enabled.map(b => ({ id: b.id, name: b.name, enabled: b.enabled })));
-    if (enabled.length === 0) return;
+    if (!isProd) console.log('Enabled bots:', enabled.length, enabled.map(b => ({ id: b.id, name: b.name, enabled: b.enabled })));
+    if (enabled.length === 0) {
+      if (!isProd) console.log('No enabled bots, skipping bot execution setup');
+      return;
+    }
+
+    // Ensure we have price data before starting bot execution
+    const asset = selectedAssetRef.current || 'sBTC';
+    const lastPrice = currentPrices[asset] ?? (asset === 'sBTC' ? 20000 : asset === 'sETH' ? 1500 : 0.02);
+    if (!isProd) console.log('Bot execution setup - asset:', asset, 'price:', lastPrice);
 
     const onMessage = (ev) => {
       const { results, error } = ev.data || {};
@@ -232,26 +329,48 @@ export default function App() {
     const intervalMs = Math.min(...enabled.map((b) => parseIv(b.interval || '')) , defaultIntervalMs);
     evalIntervalRef.current = setInterval(() => {
       const enabledBots = botsRef.current.filter((b) => b.enabled);
-      console.log('Bot execution check - enabled bots:', enabledBots.length);
+      if (!isProd) console.log('Bot execution check - enabled bots:', enabledBots.length);
       if (enabledBots.length === 0) return;
+      
       const asset = selectedAssetRef.current || 'sBTC';
       const lastPrice = currentPrices[asset] ?? (asset === 'sBTC' ? 20000 : asset === 'sETH' ? 1500 : 0.02);
-      console.log('Executing bots for asset:', asset, 'price:', lastPrice);
-      if (workerRef.current) {
-        workerRef.current.onmessage = onMessage;
-        workerRef.current.postMessage({ id: ++workerReqIdRef.current, bots: enabledBots, asset, lastPrice });
-      } else {
-        // fallback: compute on main thread
-        const series = new Array(60).fill(lastPrice).map((v, i) => v * (1 + (Math.sin((Date.now() / 1000 + i) / 10) * 0.01)));
-        enabledBots.forEach((bot) => {
-        const signal = strategies.runStrategy(bot, series);
-          console.log('Bot signal:', bot.name, signal);
+      if (!isProd) console.log('Executing bots for asset:', asset, 'price:', lastPrice);
+      
+      // Always use main thread fallback for reliability
+      const series = new Array(60).fill(lastPrice).map((v, i) => v * (1 + (Math.sin((Date.now() / 1000 + i) / 10) * 0.01)));
+      if (!isProd) console.log('Price series sample:', series.slice(-3));
+      
+      enabledBots.forEach((bot) => {
+        // Double-check that bot is actually enabled
+        if (!bot.enabled) {
+          if (!isProd) console.log('Skipping disabled bot:', bot.name);
+          return;
+        }
+        
+        try {
+          const signal = strategies.runStrategy(bot, series);
+          if (!isProd) console.log('Bot signal:', bot.name, signal);
           const amount = typeof bot.params?.amount === 'string' ? parseFloat(bot.params.amount) : bot.params?.amount ?? 0.001;
           const batch = bot.rules?.openBatch || 1;
-          if (signal === 1) for (let i=0;i<batch;i++) handleTrade('BUY', amount, lastPrice, { bot: bot.name, algo: bot.type, rules: bot.rules });
-          else if (signal === -1) for (let i=0;i<batch;i++) handleTrade('SELL', amount, lastPrice, { bot: bot.name, algo: bot.type, rules: bot.rules });
-        });
-      }
+          
+          if (signal === 1) {
+            console.log('Bot execution -', bot.name, 'params:', bot.params, 'amount:', amount, 'batch:', batch);
+            if (!isProd) console.log('Opening BUY trades for', bot.name, 'amount:', amount, 'batch:', batch);
+            for (let i=0;i<batch;i++) {
+              handleTrade('BUY', amount, lastPrice, { bot: bot.name, algo: bot.type, rules: bot.rules });
+            }
+          } else if (signal === -1) {
+            if (!isProd) console.log('Opening SELL trades for', bot.name, 'amount:', amount, 'batch:', batch);
+            for (let i=0;i<batch;i++) {
+              handleTrade('SELL', amount, lastPrice, { bot: bot.name, algo: bot.type, rules: bot.rules });
+            }
+          } else {
+            if (!isProd) console.log('No signal for', bot.name, '(signal:', signal, ')');
+          }
+        } catch (error) {
+          console.error('Bot execution error for', bot.name, ':', error);
+        }
+      });
     }, intervalMs);
 
     return () => {
@@ -289,7 +408,6 @@ export default function App() {
     }
 
     const leverage = 100;
-
     const notional = amt * p;
     const margin = notional / leverage;
 
@@ -299,8 +417,31 @@ export default function App() {
       return;
     }
 
+    const token = getAuthToken();
+    let dbId = null;
+
+    // If user is authenticated, store in database first
+    if (token) {
+      try {
+        const resp = await apiRequest('/trades/open', { 
+          method: 'POST', 
+          body: { 
+            asset: selectedAsset, 
+            side: type, 
+            qty: amt, 
+            entry_price: p, 
+            opened_at: new Date().toISOString() 
+          } 
+        });
+        dbId = resp?.id;
+      } catch (e) {
+        console.error("Failed to create trade in database:", e);
+        alert("Failed to open trade. Please try again.");
+        return;
+      }
+    }
     const pos = {
-      id: Date.now(),
+      id: dbId || Date.now(),
       side: type === "BUY" ? "LONG" : "SHORT",
       amount: amt,
       entryPrice: Number(p.toFixed ? p.toFixed(8) : p),
@@ -308,12 +449,12 @@ export default function App() {
       asset: selectedAsset,
       openedAt: new Date().toLocaleString(),
       openedAtTs: Date.now(),
+      dbId,
       ...extra,
     };
 
     setCashBalance((prev) => Number(((prev || 0) - margin).toFixed(8)));
 
-    let dbId = null;
     setPositions((prev) => {
       const next = { ...(prev || {}) };
       next[selectedAsset] = (next[selectedAsset] || []).concat([pos]);
@@ -321,7 +462,7 @@ export default function App() {
     });
 
     const newTrade = {
-      id: Date.now() + Math.floor(Math.random() * 1000),
+      id: dbId || Date.now() + Math.floor(Math.random() * 1000),
       type,
       amount: Number(amt.toFixed ? amt.toFixed(8) : amt),
       price: Number(p?.toFixed ? p.toFixed(8) : p) || null,
@@ -329,55 +470,140 @@ export default function App() {
       time: new Date().toLocaleString(),
       ts: Date.now(),
       leverage,
+      dbId,
       ...extra,
     };
 
     setTrades((prev) => [newTrade, ...(prev || [])]);
 
-    // persist to backend (best-effort)
-    try {
-      const resp = await apiRequest('/trades/open', { method: 'POST', body: { asset: selectedAsset, side: type, qty: amt, entry_price: p, opened_at: new Date().toISOString() } });
-      dbId = resp?.id;
-      if (dbId) {
-        setPositions((prev) => {
-          const next = { ...(prev || {}) };
-          const arr = next[selectedAsset] || [];
-          const idx = arr.findIndex((x) => x.id === pos.id);
-          if (idx !== -1) arr[idx] = { ...arr[idx], dbId };
-          next[selectedAsset] = arr;
-          return next;
-        });
-      }
-    } catch (e) {}
   };
 
   const closePosition = async (asset, positionId, closePrice) => {
     const price = closePrice ?? (currentPrices[asset] ?? (asset === "sBTC" ? 20000 : asset === "sETH" ? 1500 : 0.02));
+    
+    // Find the position to close
+    const positionToClose = positions[asset]?.find(p => p.id === positionId);
+    if (!positionToClose) return;
+
+    const notional = positionToClose.amount * positionToClose.entryPrice;
+    const margin = notional / positionToClose.leverage;
+    let pnl = 0;
+    if (positionToClose.side === "LONG") pnl = (price - positionToClose.entryPrice) * positionToClose.amount;
+    else pnl = (positionToClose.entryPrice - price) * positionToClose.amount;
+
+    // If user is authenticated, close in database first
+    const token = getAuthToken();
+    if (token && positionToClose.dbId) {
+      try {
+        await apiRequest('/trades/close', { 
+          method: 'POST', 
+          body: { 
+            trade_id: positionToClose.dbId, 
+            exit_price: price 
+          } 
+        });
+      } catch (e) {
+        console.error("Failed to close trade in database:", e);
+        alert("Failed to close position. Please try again.");
+        return;
+      }
+    }
+
+    // Update state
     setPositions((prev) => {
       const next = { ...prev };
       const arr = (next[asset] || []).slice();
       const idx = arr.findIndex((p) => p.id === positionId);
       if (idx === -1) return prev;
-      const pos = arr[idx];
+      arr.splice(idx, 1);
+      next[asset] = arr;
+      return next;
+    });
+
+    setCashBalance((prevCash) => Number(((prevCash || 0) + margin + pnl).toFixed(8)));
+    
+    setTrades((prev) => [
+      { 
+        id: Date.now() + Math.floor(Math.random() * 1000), 
+        type: "CLOSE", 
+        asset, 
+        price: closePrice, 
+        time: new Date().toLocaleString(),
+        ts: Date.now()
+      },
+      ...(prev || []),
+    ]);
+  };
+
+  const closeAllPositions = async () => {
+    const allPositions = [];
+    Object.keys(positions).forEach(asset => {
+      (positions[asset] || []).forEach(pos => {
+        allPositions.push({ ...pos, asset });
+      });
+    });
+
+    if (allPositions.length === 0) return;
+
+    let totalCashDelta = 0;
+    const closePromises = [];
+    const token = getAuthToken();
+
+    allPositions.forEach(pos => {
+      const price = currentPrices[pos.asset] ?? (pos.asset === "sBTC" ? 20000 : pos.asset === "sETH" ? 1500 : 0.02);
       const notional = pos.amount * pos.entryPrice;
       const margin = notional / pos.leverage;
       let pnl = 0;
       if (pos.side === "LONG") pnl = (price - pos.entryPrice) * pos.amount;
       else pnl = (pos.entryPrice - price) * pos.amount;
-      setCashBalance((prevCash) => Number(((prevCash || 0) + margin + pnl).toFixed(8)));
-      arr.splice(idx, 1);
-      next[asset] = arr;
-      return next;
-    });
-    setTrades((prev) => [
-      { id: Date.now() + Math.floor(Math.random() * 1000), type: "CLOSE", asset, price: closePrice, time: new Date().toLocaleString() },
-      ...(prev || []),
-    ]);
+      
+      totalCashDelta += margin + pnl;
+      
+      // Add to trades
+      setTrades((prev) => [
+        { 
+          id: Date.now() + Math.floor(Math.random() * 1000), 
+          type: "CLOSE", 
+          asset: pos.asset, 
+          price, 
+          time: new Date().toLocaleString(),
+          ts: Date.now()
+        },
+        ...(prev || []),
+      ]);
 
-    // best-effort persist close
-    try {
-      await apiRequest('/trades/close', { method: 'POST', body: { trade_id: positionId, exit_price: price } });
-    } catch (e) {}
+      // Persist close if we have db id and user is authenticated
+      if (token && pos.dbId) {
+        closePromises.push(
+          apiRequest('/trades/close', { 
+            method: 'POST', 
+            body: { 
+              trade_id: pos.dbId, 
+              exit_price: price 
+            } 
+          }).catch((e) => {
+            console.warn(`Failed to close position ${pos.dbId}:`, e);
+          })
+        );
+      }
+    });
+
+    // If user is authenticated, wait for all database operations to complete
+    if (token && closePromises.length > 0) {
+      try {
+        await Promise.all(closePromises);
+      } catch (e) {
+        console.warn('Some close operations failed:', e);
+        alert('Some positions may not have been closed properly. Please refresh and try again.');
+        return;
+      }
+    }
+
+    // Clear all positions
+    setPositions({});
+    
+    // Update cash balance
+    setCashBalance((prevCash) => Number(((prevCash || 0) + totalCashDelta).toFixed(8)));
   };
 
   // Auto close monitor: TP when profit >= takeProfitPct% of notional; SL when loss >= stopLossPct% of notional
@@ -453,6 +679,12 @@ export default function App() {
     console.log('Test series sample:', series.slice(-5));
     
     enabledBots.forEach((bot) => {
+      // Double-check that bot is actually enabled
+      if (!bot.enabled) {
+        console.log('Skipping disabled bot in test:', bot.name);
+        return;
+      }
+      
       const signal = strategies.runStrategy(bot, series);
       console.log('Test bot signal:', bot.name, signal);
       const amount = typeof bot.params?.amount === 'string' ? parseFloat(bot.params.amount) : bot.params?.amount ?? 0.001;
@@ -469,6 +701,106 @@ export default function App() {
     });
     console.log('=== END TEST ===');
   };
+
+  // Force bot to always trade for testing
+  const forceBotTrade = () => {
+    console.log('=== FORCING BOT TRADE ===');
+    const enabledBots = bots.filter((b) => b.enabled);
+    if (enabledBots.length === 0) {
+      console.log('No enabled bots found. Activate a bot first.');
+      return;
+    }
+    
+    const asset = selectedAsset;
+    const lastPrice = currentPrices[asset] ?? (asset === 'sBTC' ? 20000 : asset === 'sETH' ? 1500 : 0.02);
+    
+    enabledBots.forEach((bot) => {
+      const amount = typeof bot.params?.amount === 'string' ? parseFloat(bot.params.amount) : bot.params?.amount ?? 0.001;
+      const batch = bot.rules?.openBatch || 1;
+      
+      // Force alternating BUY/SELL for testing
+      const forceSignal = Math.random() > 0.5 ? 1 : -1;
+      const side = forceSignal === 1 ? 'BUY' : 'SELL';
+      
+      console.log('Force opening', side, 'trades for', bot.name);
+      for (let i=0;i<batch;i++) {
+        handleTrade(side, amount, lastPrice, { bot: bot.name, algo: bot.type, rules: bot.rules });
+      }
+    });
+    console.log('=== END FORCE TRADE ===');
+  };
+
+  // Comprehensive bot status checker
+  const checkBotStatus = () => {
+    console.log('=== BOT STATUS CHECK ===');
+    
+    // 1. Check bot state
+    console.log('1. Bot State:', bots.map(b => ({ id: b.id, name: b.name, enabled: b.enabled, type: b.type })));
+    
+    // 2. Check enabled bots
+    const enabledBots = bots.filter(b => b.enabled);
+    console.log('2. Enabled Bots:', enabledBots.length, enabledBots.map(b => b.name));
+    
+    // 3. Check price data
+    const asset = selectedAsset;
+    const lastPrice = currentPrices[asset] ?? (asset === 'sBTC' ? 20000 : asset === 'sETH' ? 1500 : 0.02);
+    console.log('3. Price Data:', { asset, lastPrice, currentPrices });
+    
+    // 4. Check bot execution timer
+    console.log('4. Bot Timer:', evalIntervalRef.current ? 'RUNNING' : 'STOPPED');
+    
+    // 5. Check worker
+    console.log('5. Worker Status:', workerRef.current ? 'INITIALIZED' : 'NOT INITIALIZED');
+    
+    // 6. Test strategy execution
+    if (enabledBots.length > 0) {
+      const series = new Array(60).fill(lastPrice).map((v, i) => v * (1 + (Math.sin((Date.now() / 1000 + i) / 10) * 0.01)));
+      console.log('6. Strategy Test:');
+      enabledBots.forEach(bot => {
+        try {
+          const signal = strategies.runStrategy(bot, series);
+          console.log(`   - ${bot.name}: signal = ${signal}`);
+        } catch (error) {
+          console.error(`   - ${bot.name}: ERROR =`, error);
+        }
+      });
+    }
+    
+    // 7. Check recent trades
+    const recentTrades = trades.slice(-5);
+    console.log('7. Recent Trades:', recentTrades.length, recentTrades.map(t => ({ side: t.side, amount: t.amount, bot: t.bot })));
+    
+    // 8. Check positions
+    const totalPositions = Object.values(positions).flat().length;
+    console.log('8. Open Positions:', totalPositions);
+    
+    console.log('=== END STATUS CHECK ===');
+    
+    // Return status summary
+    const status = {
+      botsEnabled: enabledBots.length > 0,
+      timerRunning: !!evalIntervalRef.current,
+      hasPriceData: !!lastPrice,
+      recentTrades: recentTrades.length,
+      openPositions: totalPositions
+    };
+    
+    console.log('STATUS SUMMARY:', status);
+    return status;
+  };
+
+  // Auto-check bot status (less frequent in prod)
+  useEffect(() => {
+    const pollMs = isProd ? 20000 : 10000;
+    const statusInterval = setInterval(() => {
+      if (bots.some(b => b.enabled)) {
+        if (!isProd) console.log('=== AUTO STATUS CHECK ===');
+        checkBotStatus();
+      }
+    }, pollMs);
+    
+    return () => clearInterval(statusInterval);
+  }, [bots, currentPrices, trades, positions]);
 
   // handle left-handle left position so it remains visible
   const handleLeft = leftOpen ? BASE_LEFT + PANEL_OPEN_WIDTH - HANDLE_OVERLAP : BASE_LEFT;
@@ -487,28 +819,7 @@ export default function App() {
 
   return (
     <div className={`app ${theme === "dark" ? "theme-dark" : "theme-light"}`}>
-      {/* Debug panel visibility */}
-      {!leftOpen && (
-        <div style={{ 
-          position: 'fixed', 
-          top: 10, 
-          left: 10, 
-          zIndex: 9999, 
-          background: 'red', 
-          color: 'white', 
-          padding: '5px 10px', 
-          borderRadius: 4,
-          fontSize: 12
-        }}>
-          Panel Hidden - Click to Show
-          <button 
-            onClick={() => setLeftOpen(true)}
-            style={{ marginLeft: 8, background: 'white', color: 'red', border: 'none', padding: '2px 6px', borderRadius: 3 }}
-          >
-            Show
-          </button>
-        </div>
-      )}
+      {/* Subtle handle UI replaces debug banners; see CSS (.left-handle/.bottom-handle) */}
       
       {/* Left fixed mirror panel (overlay; does not shift layout) */}
       <aside className={`left-panel ${leftOpen ? "open" : "closed"}`} aria-hidden={!leftOpen}>
@@ -563,20 +874,36 @@ export default function App() {
                   {/* Manual test button */}
                   <div style={{ marginTop: 12, padding: 8, background: 'rgba(0,212,255,0.1)', borderRadius: 8, border: '1px solid rgba(0,212,255,0.2)' }}>
                     <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Debug Tools:</div>
-                    <button 
-                      className="btn small" 
-                      onClick={testBotExecution}
-                      style={{ background: 'var(--accent-grad)', marginRight: 8 }}
-                    >
-                      Test Bot Now
-                    </button>
-                    <button 
-                      className="btn small" 
-                      onClick={() => console.log('Current bot state:', bots)}
-                      style={{ background: 'var(--ui-soft)' }}
-                    >
-                      Log Bot State
-                    </button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button 
+                        className="btn small" 
+                        onClick={testBotExecution}
+                        style={{ background: 'var(--accent-grad)' }}
+                      >
+                        Test Bot Now
+                      </button>
+                      <button 
+                        className="btn small" 
+                        onClick={forceBotTrade}
+                        style={{ background: 'var(--positive-grad)' }}
+                      >
+                        Force Trade
+                      </button>
+                      <button 
+                        className="btn small" 
+                        onClick={checkBotStatus}
+                        style={{ background: 'var(--gold-grad)' }}
+                      >
+                        Check Status
+                      </button>
+                      <button 
+                        className="btn small" 
+                        onClick={() => console.log('Current bot state:', bots)}
+                        style={{ background: 'var(--ui-soft)' }}
+                      >
+                        Log Bot State
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -686,6 +1013,17 @@ export default function App() {
                 <option value="sEURUSD">sEURUSD (EUR / USD)</option>
                 <option value="sNIFTY">sNIFTY (Nifty 50)</option>
               </select>
+
+              <select
+                value={chartType}
+                onChange={(e) => setChartType(e.target.value)}
+                className="input asset-select"
+                title="Select chart type"
+              >
+                <option value="tradingview">TradingView Charts</option>
+                <option value="simple">Simple Chart</option>
+                <option value="apex">ApexCharts</option>
+              </select>
             </div>
 
             <div className="panel-actions">
@@ -711,6 +1049,10 @@ export default function App() {
             <Suspense fallback={<div className="small-muted">Loading…</div>}>
               {isSudo && showAdmin ? (
                 <Admin />
+              ) : chartType === "tradingview" ? (
+                <TradingViewChart asset={selectedAsset} trades={trades} />
+              ) : chartType === "simple" ? (
+                <SimpleChart asset={selectedAsset} />
               ) : (
                 <CandlestickChart asset={selectedAsset} trades={trades} />
               )}
@@ -718,8 +1060,7 @@ export default function App() {
           </div>
         </section>
 
-        {!isSudo && (
-          <aside className="panel side-panel" aria-label="Trade panel">
+        <aside className="panel side-panel" aria-label="Trade panel">
             <div className="panel-header">
               <h3 className="panel-title">Trade Panel</h3>
               <div className="small-muted">
@@ -737,15 +1078,16 @@ export default function App() {
               </div>
 
               <div style={{ marginTop: 12 }}>
-                <HistoryPanel 
-                  hours={24} 
-                  title="Last 24h Trades" 
-                  isAdmin={user?.email === 'factscrying@gmail.com'} 
-                />
+                <Suspense fallback={<div className="small-muted">Loading history…</div>}>
+                  <HistoryPanel 
+                    hours={24} 
+                    title="Last 24h Trades" 
+                    isAdmin={user?.email === 'factscrying@gmail.com'} 
+                  />
+                </Suspense>
               </div>
             </div>
           </aside>
-        )}
       </main>
 
       <div className="history-and-bots" style={{ padding: "0 18px 18px" }}>
@@ -804,7 +1146,6 @@ export default function App() {
       </div>
 
       {/* Bottom overlay positions panel (big rectangular) */}
-      {!isSudo && (
       <aside className={`bottom-panel ${bottomOpen ? "open" : "closed"}`} aria-hidden={!bottomOpen}>
         <div className="bottom-panel-inner">
           <div className="bottom-panel-header">
@@ -824,15 +1165,15 @@ export default function App() {
 
           <div className="bottom-panel-body">
             <div style={{ padding: 12 }}>
-              <PositionsPanel positions={positions} currentPrices={currentPrices} onClosePosition={closePosition} />
+              <Suspense fallback={<div className="small-muted">Loading positions…</div>}>
+                <PositionsPanel positions={positions} currentPrices={currentPrices} onClosePosition={closePosition} onCloseAll={closeAllPositions} />
+              </Suspense>
             </div>
           </div>
         </div>
       </aside>
-      )}
 
       {/* Bottom handle (centered) — always visible small rail to open/close bottom panel */}
-      {!isSudo && (
       <div
         className={`bottom-handle ${bottomOpen ? "open" : "closed"}`}
         role="button"
@@ -845,7 +1186,6 @@ export default function App() {
       >
         <div className="bottom-handle-inner">{bottomOpen ? "▼" : "▲"}</div>
       </div>
-      )}
 
       <footer className="app-footer" style={{ padding: "12px 18px" }}>
         <div>
